@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>位移遊樂場：&lt;&lt; 和 &gt;&gt;</title>
+<style>
+  :root { --bg:#f6f5f1; --ink:#1f2328; --muted:#6b7078; --line:#d9d6cf;
+          --one:#3b6fd8; --data:#d9822b; --drop:#d64545; --new:#2f9e5b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.6 -apple-system,"PingFang TC","Noto Sans TC",sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:24px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 22px; }
+  section { background:#fff; border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:18px; }
+  h2 { font-size:17px; margin:0 0 6px; }
+  p.hint { color:var(--muted); margin:0 0 14px; font-size:14px; }
+
+  .track { display:flex; align-items:flex-end; justify-content:center; gap:6px; }
+  .slot { width:62px; text-align:center; }
+  .slot .pos { font-size:12px; color:var(--muted); }
+  .slot .w { font-size:12px; color:var(--muted); }
+  .cell { height:58px; border-radius:9px; border:2px solid var(--line); display:flex; align-items:center;
+          justify-content:center; font:600 26px ui-monospace,Menlo,monospace; cursor:pointer;
+          transition: transform .35s ease, background .2s; background:#fff; }
+  .cell.one { background:var(--one); border-color:var(--one); color:#fff; }
+  .cell.data.one { background:var(--data); border-color:var(--data); }
+  .cell.new { box-shadow:0 0 0 3px var(--new) inset; }
+  .bin { width:62px; text-align:center; font-size:12px; height:36px; color:var(--muted); }
+  .bin.drop { color:var(--drop); font-weight:700; }
+
+  .readout { text-align:center; margin-top:14px; font:17px ui-monospace,Menlo,monospace; }
+  .readout b { font-size:22px; }
+  .buttons { display:flex; gap:10px; justify-content:center; margin-top:16px; flex-wrap:wrap; }
+  button.act { border:0; background:var(--ink); color:#fff; padding:9px 18px; border-radius:8px;
+               font-size:16px; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--ink); border:1px solid var(--line); }
+  .log { margin-top:16px; background:#faf9f6; border:1px dashed var(--line); border-radius:10px;
+         padding:12px 16px; font:15px/1.8 ui-monospace,Menlo,monospace; white-space:pre; min-height:60px;
+         max-height:260px; overflow:auto; }
+  .legend { display:flex; gap:18px; justify-content:center; font-size:13px; color:var(--muted); margin-top:10px; flex-wrap:wrap; }
+  .sw { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-1px; margin-right:4px; }
+
+  .tabs { display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap; }
+  .tabs button { border:1px solid var(--line); background:#fff; padding:7px 14px; border-radius:99px; cursor:pointer; font-size:15px; }
+  .tabs button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .story { background:#fbfaf7; border-radius:10px; padding:14px 18px; border:1px solid var(--line); }
+  .story .q { font-weight:600; margin-bottom:6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>位移遊樂場：&lt;&lt; 和 &gt;&gt;</h1>
+  <p class="sub">位移只做一件事：<b>把整排格子往左或往右推</b>。推出去的掉下去，空出來的補 0。</p>
+
+  <section>
+    <h2>① 自己推推看</h2>
+    <p class="hint">點格子可以切換 0/1。按 &lt;&lt; 或 &gt;&gt; 看整排怎麼移動，注意紅色的「掉下去」和綠框的「新補的 0」。</p>
+    <div class="track" id="track"></div>
+    <div class="track" id="dropRow"></div>
+    <div class="readout" id="readout"></div>
+    <div class="buttons">
+      <button class="act" id="left">&lt;&lt; 1　往左推</button>
+      <button class="act" id="right">&gt;&gt; 1　往右推</button>
+      <button class="act ghost" id="reset1">重設成 0000 0001</button>
+    </div>
+    <div class="legend">
+      <span><span class="sw" style="background:var(--one)"></span>1</span>
+      <span><span class="sw" style="box-shadow:0 0 0 2px var(--new) inset"></span>剛補進來的 0</span>
+      <span><span class="sw" style="background:var(--drop)"></span>被推出去、丟掉</span>
+    </div>
+    <div class="log" id="log"></div>
+  </section>
+
+  <section>
+    <h2>② 為什麼要推？三個實際用途</h2>
+    <div class="tabs" id="tabs">
+      <button data-s="0" class="on">讀計數器：&gt;&gt; 2</button>
+      <button data-s="1">做遮罩：1 &lt;&lt; 5</button>
+      <button data-s="2">讀 D-pad 以外的高 4 格：&gt;&gt; 4</button>
+    </div>
+    <div class="story" id="story"></div>
+    <div class="buttons">
+      <button class="act" id="storyStep">下一步 ▶</button>
+      <button class="act ghost" id="storyReset">從頭開始</button>
+    </div>
+  </section>
+</main>
+
+<script>
+const bin8 = v => v.toString(2).padStart(8,"0");
+const spaced = v => bin8(v).slice(0,4) + " " + bin8(v).slice(4);
+const hex = v => "0x" + v.toString(16).toUpperCase().padStart(2,"0");
+
+let val = 1, newBits = 0, dropped = null, dropSide = null, log = [];
+
+function cells(v, opts = {}) {
+  let h = "";
+  for (let i = 7; i >= 0; i--) {
+    const one = (v >> i) & 1;
+    const cls = ["cell", one ? "one" : "", (opts.newMask >> i) & 1 ? "new" : "",
+                 (opts.dataMask >> i) & 1 ? "data" : ""].join(" ");
+    h += `<div class="slot"><div class="pos">bit ${i}</div>
+          <div class="${cls}" ${opts.click ? `data-bit="${i}"` : ""}>${one}</div>
+          <div class="w">${1 << i}</div></div>`;
+  }
+  return h;
+}
+
+function render() {
+  document.getElementById("track").innerHTML = cells(val, { newMask: newBits, click: true });
+  // dropped bit indicator under left or right edge
+  let row = "";
+  for (let i = 7; i >= 0; i--) {
+    let txt = "";
+    if (dropped !== null && ((dropSide === "L" && i === 7) || (dropSide === "R" && i === 0)))
+      txt = `${dropSide === "L" ? "⬉" : "⬊"} 掉了 ${dropped}`;
+    row += `<div class="bin ${txt ? "drop" : ""}">${txt}</div>`;
+  }
+  document.getElementById("dropRow").innerHTML = row;
+  document.getElementById("readout").innerHTML =
+    `<b>${spaced(val)}</b>　=　${hex(val)}　=　十進位 <b>${val}</b>`;
+  document.getElementById("log").textContent = log.length ? log.join("\n") : "（按上面的按鈕，這裡會記錄每一步）";
+}
+
+function shift(dir) {
+  const before = val;
+  if (dir === "L") { dropped = (val >> 7) & 1; val = (val << 1) & 0xFF; newBits = 0x01; }
+  else             { dropped = val & 1;        val = val >> 1;          newBits = 0x80; }
+  dropSide = dir;
+  const op = dir === "L" ? "<< 1" : ">> 1";
+  let note = "";
+  if (dropped) note = "　← 有個 1 被推出去丟掉了！";
+  else if (dir === "L") note = before ? `　（${before} × 2 = ${val}）` : "";
+  else note = before ? `　（${before} ÷ 2 = ${val}，小數丟掉）` : "";
+  log.push(`${spaced(before)}  ${op}  →  ${spaced(val)}   ${String(before).padStart(3)} → ${String(val).padStart(3)}${note}`);
+  render();
+}
+
+document.getElementById("left").onclick = () => shift("L");
+document.getElementById("right").onclick = () => shift("R");
+document.getElementById("reset1").onclick = () => { val = 1; newBits = 0; dropped = null; log = []; render(); };
+document.getElementById("track").addEventListener("click", e => {
+  const c = e.target.closest("[data-bit]"); if (!c) return;
+  val ^= 1 << Number(c.dataset.bit); newBits = 0; dropped = null; render();
+});
+
+/* ---------- stories ---------- */
+const STORIES = [
+  { title: "計數器住在 d[6] 的左邊 6 格，右邊 2 格是 PS 和觸控板。要把計數器當成一個數字讀出來。",
+    start: 0b00010101, dataMask: 0b11111100, shiftDir: "R", n: 2,
+    steps: [
+      v => `d[6] = ${spaced(v)}。橘色 6 格是計數器，藍色 2 格是別的按鈕。\n直接讀 d[6] 會得到 ${v}，被右邊 2 格混進去了，不是計數器的值。`,
+      v => `>> 1：整排往右推一格，最右邊那格（PS）掉下去。`,
+      v => `>> 2：再推一格，觸控板那格也掉下去了。\n現在計數器整個靠到最右邊：${spaced(v)} = ${v}，這才是真正的計數器值。\n程式寫法：s.counter = d[6] >> 2;`,
+    ] },
+  { title: "× 在 bit 5。不想背 0x20，要從「第 5 格」算出遮罩。",
+    start: 0b00000001, dataMask: 0, shiftDir: "L", n: 5,
+    steps: [
+      v => `從 1 開始：${spaced(v)}，那個 1 在 bit 0。`,
+      v => `<< 1：1 移到 bit 1（值 ${v}）`,
+      v => `<< 2：1 移到 bit 2（值 ${v}）`,
+      v => `<< 3：1 移到 bit 3（值 ${v}）`,
+      v => `<< 4：1 移到 bit 4（值 ${v}）`,
+      v => `<< 5：1 移到 bit 5！${spaced(v)} = ${hex(v)} = ${v}\n這就是 × 的遮罩。所以「第 n 格的遮罩 = 1 << n」。`,
+    ] },
+  { title: "d[4] 的左邊 4 格是 △○×□。想把這 4 格當成一個 0~15 的數字讀出來（例如做統計）。",
+    start: 0b11000110, dataMask: 0b11110000, shiftDir: "R", n: 4,
+    steps: [
+      v => `d[4] = ${spaced(v)}。橘色是 △○×□，右邊 4 格是 D-pad。`,
+      v => `>> 1：右邊掉一格`,
+      v => `>> 2：再掉一格`,
+      v => `>> 3：再掉一格`,
+      v => `>> 4：D-pad 的 4 格全部掉光，△○×□ 搬到右邊了：${spaced(v)} = ${v}\n對照：& 0x0F 是「留右邊、清左邊」；>> 4 是「把左邊搬到右邊」。`,
+    ] },
+];
+let si = 0, step = 0, sval = 0;
+
+function renderStory() {
+  const s = STORIES[si];
+  const moved = step;  // number of shifts done
+  const dm = s.shiftDir === "R" ? (s.dataMask >> moved) : (s.dataMask << moved) & 0xFF;
+  document.getElementById("story").innerHTML =
+    `<div class="q">${s.title}</div>
+     <div class="track" style="margin:12px 0">${cells(sval, { dataMask: dm })}</div>
+     <div style="white-space:pre-wrap">${s.steps[step](sval)}</div>`;
+  document.getElementById("storyStep").disabled = step >= s.n;
+  document.getElementById("storyStep").style.opacity = step >= s.n ? .4 : 1;
+}
+function resetStory() { step = 0; sval = STORIES[si].start; renderStory(); }
+document.getElementById("storyStep").onclick = () => {
+  const s = STORIES[si]; if (step >= s.n) return;
+  sval = s.shiftDir === "R" ? sval >> 1 : (sval << 1) & 0xFF; step++; renderStory();
+};
+document.getElementById("storyReset").onclick = resetStory;
+document.getElementById("tabs").addEventListener("click", e => {
+  const b = e.target.closest("[data-s]"); if (!b) return;
+  si = Number(b.dataset.s);
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
+  resetStory();
+});
+
+render(); resetStory();
+</script>
+</body>
+</html>

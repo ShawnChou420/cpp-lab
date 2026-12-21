@@ -1,0 +1,10 @@
+# macOS
+.DS_Store
+
+# 編譯產物（用 make 或 clang++ 重新產生）
+*.dSYM/
+*.o
+lesson01/bits
+lesson02/ds4_explain
+lesson02/ds4_raw
+lesson02/sdl_gamepad

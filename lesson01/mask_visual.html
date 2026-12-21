@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>遮罩點名：d[4] 怎麼讀出按鈕</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --ink: #1f2328; --muted: #6b7078; --line: #d9d6cf;
+    --btn: #3b6fd8; --dpad: #d9822b; --on: #2f9e5b; --off: #b8b4ab; --hl: #fff3c4;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.6 -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 12px;
+            padding: 20px; margin-bottom: 18px; }
+  h2 { font-size: 17px; margin: 0 0 12px; }
+  .step { display: inline-block; background: var(--ink); color: #fff; border-radius: 99px;
+          font-size: 13px; padding: 1px 10px; margin-right: 8px; }
+
+  /* controller */
+  .pad { display: flex; gap: 60px; justify-content: center; align-items: center; flex-wrap: wrap; }
+  .dpad { display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(3, 52px); gap: 4px; }
+  .dpad button, .face button {
+    border: 2px solid var(--line); background: #faf9f6; border-radius: 10px; font-size: 20px;
+    cursor: pointer; color: var(--ink); transition: .12s; }
+  .dpad button.on { background: var(--dpad); border-color: var(--dpad); color: #fff; }
+  .face { display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 56px); gap: 4px; }
+  .face button { border-radius: 50%; font-size: 22px; }
+  .face button.on { background: var(--btn); border-color: var(--btn); color: #fff; }
+  .label { text-align: center; color: var(--muted); font-size: 13px; margin-top: 6px; }
+
+  /* bits */
+  .bits { display: flex; gap: 6px; justify-content: center; margin: 4px 0; }
+  .bit { width: 64px; text-align: center; }
+  .bit .pos { font-size: 12px; color: var(--muted); }
+  .bit .cell { height: 52px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+               font: 600 24px ui-monospace, Menlo, monospace; border: 2px solid var(--line); cursor: pointer; }
+  .bit .name { font-size: 13px; margin-top: 4px; }
+  .grp-btn .cell.one { background: var(--btn); border-color: var(--btn); color: #fff; }
+  .grp-dpad .cell.one { background: var(--dpad); border-color: var(--dpad); color: #fff; }
+  .sep { width: 2px; background: var(--ink); margin: 18px 4px 22px; border-radius: 2px; }
+  .hexline { text-align: center; font: 15px ui-monospace, Menlo, monospace; color: var(--muted); margin-top: 8px; }
+  .hexline b { color: var(--ink); }
+
+  /* roll call */
+  .controls { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  .controls button { border: 0; background: var(--ink); color: #fff; padding: 8px 16px; border-radius: 8px;
+                     font-size: 15px; cursor: pointer; }
+  .controls button.ghost { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th { text-align: left; color: var(--muted); font-weight: 500; font-size: 13px; padding: 6px 8px;
+       border-bottom: 1px solid var(--line); }
+  td { padding: 10px 8px; border-bottom: 1px solid #eee; vertical-align: middle; }
+  tr.active td { background: var(--hl); }
+  .mono { font: 15px ui-monospace, Menlo, monospace; white-space: pre; }
+  .mono .k { color: var(--ink); font-weight: 700; }
+  .mono .z { color: #c9c5bc; }
+  .verdict { font-weight: 600; }
+  .verdict.yes { color: var(--on); }
+  .verdict.no { color: var(--off); }
+  .verdict.dir { color: var(--dpad); }
+
+  .detail { margin-top: 16px; background: #faf9f6; border: 1px dashed var(--line); border-radius: 10px;
+            padding: 14px 18px; font: 16px/1.9 ui-monospace, Menlo, monospace; white-space: pre; overflow-x: auto; }
+  .detail .c1 { color: var(--btn); font-weight: 700; }
+  .note { color: var(--muted); font-size: 14px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>遮罩點名：手把資料 d[4] 是怎麼讀出按鈕的</h1>
+  <p class="sub">點下面的手把按鈕，看 d[4] 的 8 個 bit 怎麼變，再看程式怎麼用遮罩一個一個「點名」。</p>
+
+  <section>
+    <h2><span class="step">1</span>玩家按按鈕（點點看）</h2>
+    <div class="pad">
+      <div>
+        <div class="dpad" id="dpad"></div>
+        <div class="label">十字鍵 D-pad（點中間 = 放開）</div>
+      </div>
+      <div>
+        <div class="face" id="face"></div>
+        <div class="label">△ ○ × □（可以同時按好幾個）</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="step">2</span>手把把狀態打包成一個 byte：d[4]</h2>
+    <div class="bits" id="bits"></div>
+    <div class="hexline" id="hexline"></div>
+    <p class="note">藍色 = 按鈕區（每格一個按鈕）；橘色 = D-pad 區（4 格合起來是一個 0~8 的號碼）。也可以直接點格子切換 0/1。</p>
+  </section>
+
+  <section>
+    <h2><span class="step">3</span>程式收到 d[4]，用每個遮罩點名一次</h2>
+    <div class="controls">
+      <button id="play">▶ 播放點名</button>
+      <button class="ghost" id="showall">全部顯示</button>
+    </div>
+    <table>
+      <thead><tr><th>點名對象</th><th>d[4]</th><th>遮罩</th><th>&amp; 的結果</th><th>判斷</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="detail" id="detail"></div>
+    <p class="note">點表格的任一列，下方會展開那一列的逐格計算。</p>
+  </section>
+</main>
+
+<script>
+const DIRS = ["↑","↗","→","↘","↓","↙","←","↖","放開"];
+// d-pad grid: [row-major cell] -> direction code
+const DPAD_LAYOUT = [7,0,1, 6,8,2, 5,4,3];
+const FACE_LAYOUT = [null,"tri",null, "sq",null,"ci", null,"cr",null];
+const FACE = {
+  tri: { sym:"△", bit:7, mask:0x80, name:"△" },
+  ci:  { sym:"○", bit:6, mask:0x40, name:"○" },
+  cr:  { sym:"×", bit:5, mask:0x20, name:"×" },
+  sq:  { sym:"□", bit:4, mask:0x10, name:"□" },
+};
+const BIT_NAMES = ["D","D","D","D","□","×","○","△"];
+
+let d4 = 0x08; // 什麼都沒按：D-pad=8（放開）
+let shown = 5, active = -1, timer = null;
+
+const bin = v => v.toString(2).padStart(8,"0");
+const hex = v => "0x" + v.toString(16).toUpperCase().padStart(2,"0");
+
+const ROWS = [
+  { key:"tri", label:"△ 三角", mask:0x80 },
+  { key:"ci",  label:"○ 圓圈", mask:0x40 },
+  { key:"cr",  label:"× 叉叉", mask:0x20 },
+  { key:"sq",  label:"□ 方塊", mask:0x10 },
+  { key:"dp",  label:"D-pad 十字鍵", mask:0x0F },
+];
+
+function fmtMasked(bits, mask) {
+  // 把遮罩為 0 的位置畫淡
+  let out = "";
+  for (let i = 7; i >= 0; i--) {
+    const b = (bits >> i) & 1;
+    const keep = (mask >> i) & 1;
+    out += keep ? `<span class="k">${b}</span>` : `<span class="z">${b}</span>`;
+    if (i === 4) out += " ";
+  }
+  return out;
+}
+const spaced = v => bin(v).slice(0,4) + " " + bin(v).slice(4);
+
+function render() {
+  // dpad
+  const dp = d4 & 0x0F;
+  document.getElementById("dpad").innerHTML = DPAD_LAYOUT.map(code =>
+    `<button data-dir="${code}" class="${dp===code?"on":""}">${code===8?"·":DIRS[code]}</button>`).join("");
+  // face
+  document.getElementById("face").innerHTML = FACE_LAYOUT.map(k => k
+    ? `<button data-face="${k}" class="${d4 & FACE[k].mask ? "on":""}">${FACE[k].sym}</button>`
+    : `<div></div>`).join("");
+
+  // bits
+  let html = "";
+  for (let i = 7; i >= 0; i--) {
+    const one = (d4 >> i) & 1;
+    html += `<div class="bit ${i>=4?"grp-btn":"grp-dpad"}">
+      <div class="pos">bit ${i}</div>
+      <div class="cell ${one?"one":""}" data-bit="${i}">${one}</div>
+      <div class="name">${BIT_NAMES[i]}</div></div>`;
+    if (i === 4) html += `<div class="sep"></div>`;
+  }
+  document.getElementById("bits").innerHTML = html;
+  document.getElementById("hexline").innerHTML =
+    `d[4] = <b>${spaced(d4)}</b> = <b>${hex(d4)}</b> = ${d4}`;
+
+  // rows
+  document.getElementById("rows").innerHTML = ROWS.map((r, idx) => {
+    const res = d4 & r.mask;
+    let verdict;
+    if (r.key === "dp") verdict = `<span class="verdict dir">= ${res} → ${DIRS[res] ?? "?"}</span>`;
+    else verdict = res ? `<span class="verdict yes">≠ 0 → 有按 ✓</span>` : `<span class="verdict no">= 0 → 沒按</span>`;
+    const visible = idx < shown;
+    return `<tr data-row="${idx}" class="${idx===active?"active":""}" style="cursor:pointer;opacity:${visible?1:.15}">
+      <td>${r.label}</td>
+      <td class="mono">${spaced(d4)}</td>
+      <td class="mono">${spaced(r.mask)}  ${hex(r.mask)}</td>
+      <td class="mono">${visible ? fmtMasked(res, r.mask) : "????????"}</td>
+      <td>${visible ? verdict : ""}</td></tr>`;
+  }).join("");
+
+  renderDetail();
+}
+
+function renderDetail() {
+  const el = document.getElementById("detail");
+  const idx = active >= 0 ? active : 2;
+  const r = ROWS[idx];
+  const res = d4 & r.mask;
+  const pos  = "位置    7 6 5 4   3 2 1 0";
+  const row = (name, v) => name + [...bin(v)].map((c,i) => (i===4?"   ":" ") + c).join("").replace(/^ /,"");
+  const lines = [
+    `【${r.label}】逐格計算`,
+    "",
+    pos,
+    row("d[4]    ", d4),
+    row("遮罩  & ", r.mask),
+    "        ───────────────────",
+    row("結果    ", res),
+    "",
+  ];
+  if (r.key === "dp") {
+    lines.push(`左 4 格遮罩是 0 → 全部清掉；右 4 格遮罩是 1 → 原樣保留`);
+    lines.push(`結果 = ${res} → 查表：${DIRS[res] ?? "?"}`);
+  } else {
+    const b = (d4 >> FACE[r.key].bit) & 1;
+    lines.push(`只有 bit ${FACE[r.key].bit} 的遮罩是 1，其他格全部被清成 0`);
+    lines.push(`bit ${FACE[r.key].bit} 原本是 ${b} → 結果 ${res ? `= ${res}，不是 0 → 有按` : "= 0 → 沒按"}`);
+  }
+  el.textContent = lines.join("\n");
+}
+
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-dir],[data-face],[data-bit],[data-row]");
+  if (!t) return;
+  if (t.dataset.dir !== undefined) d4 = (d4 & 0xF0) | Number(t.dataset.dir);
+  else if (t.dataset.face) d4 ^= FACE[t.dataset.face].mask;
+  else if (t.dataset.bit !== undefined) d4 ^= (1 << Number(t.dataset.bit));
+  else if (t.dataset.row !== undefined) { active = Number(t.dataset.row); }
+  render();
+});
+
+document.getElementById("play").onclick = () => {
+  clearInterval(timer);
+  shown = 0; active = -1; render();
+  timer = setInterval(() => {
+    if (shown >= ROWS.length) { clearInterval(timer); return; }
+    active = shown; shown++; render();
+  }, 1100);
+};
+document.getElementById("showall").onclick = () => { clearInterval(timer); shown = ROWS.length; render(); };
+
+render();
+</script>
+</body>
+</html>
